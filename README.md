@@ -42,3 +42,7 @@ python3 cli.py --server https://cloud.example.com --user USER \
 ```sh
 python3 -m unittest discover -s tests
 ```
+
+## APK build pipeline
+
+The GitHub Actions workflow `.github/workflows/build-apk.yml` builds a ready-to-install debug APK with buildozer (official `kivy/buildozer` Docker image) and uploads it as the artifact `cloud_sync-debug-apk`. It runs on pushes to `main`, on tags `v*`, and manually via "Run workflow". The Android SDK/NDK and gradle caches are persisted between runs. Download the APK from the workflow run's "Artifacts" section.
