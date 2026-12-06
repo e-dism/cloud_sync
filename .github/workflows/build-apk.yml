@@ -26,23 +26,9 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD/.buildozer-cache:/home/user/.buildozer" \
+            -v "$PWD/.github/scripts/prepare-sdk.sh:/prepare-sdk.sh:ro" \
             --entrypoint /bin/bash \
-            kivy/buildozer:latest -c '
-              set -e
-              SDK=/home/user/.buildozer/android/platform/android-sdk
-              mkdir -p "$SDK"
-              if [ ! -x "$SDK/tools/bin/sdkmanager" ]; then
-                python3 -c "import urllib.request; urllib.request.urlretrieve(\"https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip\", \"$SDK/cmdtools.zip\")"
-                unzip -q "$SDK/cmdtools.zip" -d "$SDK"
-                mkdir -p "$SDK/.reloc"
-                mv "$SDK/cmdline-tools" "$SDK/.reloc/latest"
-                mv "$SDK/.reloc" "$SDK/cmdline-tools"
-                ln -sfn "$SDK/cmdline-tools/latest" "$SDK/tools"
-              fi
-              SM="$SDK/tools/bin/sdkmanager"
-              yes | "$SM" --sdk_root="$SDK" --licenses
-              "$SM" --sdk_root="$SDK" "platform-tools" "platforms;android-33" "build-tools;36.0.0"
-            '
+            kivy/buildozer:latest /prepare-sdk.sh
 
       - name: Build debug APK with buildozer
         run: |
