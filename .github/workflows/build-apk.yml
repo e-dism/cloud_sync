@@ -24,7 +24,7 @@ jobs:
 
       - name: Build debug APK with buildozer
         run: |
-          docker run --rm \
+          printf 'y\n' | docker run --rm -i \
             -w /src \
             -v "$PWD:/src" \
             -v "$PWD/.buildozer-cache:/home/user/.buildozer" \
