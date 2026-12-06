@@ -25,9 +25,11 @@ jobs:
       - name: Build debug APK with buildozer
         run: |
           printf 'y\n' | docker run --rm -i \
+            -w /home/user/hostcwd \
             -v "$PWD:/home/user/hostcwd" \
             -v "$PWD/.buildozer-cache:/home/user/.buildozer" \
             -v "$PWD/.gradle-cache:/home/user/.gradle" \
+            --entrypoint /home/user/.venv/bin/buildozer \
             kivy/buildozer:latest android debug
 
       - name: Upload APK artifact
