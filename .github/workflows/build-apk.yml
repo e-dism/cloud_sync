@@ -34,6 +34,7 @@ jobs:
         run: |
           printf 'y\n' | docker run --rm -i \
             -e HOME=/home/user \
+            -e PIP_CONSTRAINT=/home/user/hostcwd/constraints.txt \
             -w /home/user/hostcwd \
             -v "$PWD:/home/user/hostcwd" \
             -v "$PWD/.buildozer-cache:/home/user/.buildozer" \

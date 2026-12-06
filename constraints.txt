@@ -1,0 +1,4 @@
+# PIP_CONSTRAINT for the p4a build: kivy pulls in requests; pin it to a
+# version whose dependency tree avoids charset-normalizer (its cp314 android
+# wheel is rejected by pip during the python-for-android install step).
+requests==2.25.1
