@@ -8,7 +8,9 @@ package.domain = org.example
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas
 version = 0.1
-requirements = python3,kivy
+# requests pinned to 2.25.1: newer requests pulls charset-normalizer, whose
+# cp314 android wheel is rejected by pip during the p4a build
+requirements = python3,kivy,requests==2.25.1
 orientation = portrait
 fullscreen = 0
 android.api = 33
