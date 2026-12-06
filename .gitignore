@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# buildozer spec is required for the APK build
+!buildozer.spec
