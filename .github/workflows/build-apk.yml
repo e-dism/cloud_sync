@@ -22,9 +22,32 @@ jobs:
           key: android-build-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: android-build-${{ runner.os }}-
 
+      - name: Preinstall Android SDK components (stable build-tools)
+        run: |
+          docker run --rm \
+            -v "$PWD/.buildozer-cache:/home/user/.buildozer" \
+            --entrypoint /bin/bash \
+            kivy/buildozer:latest -c '
+              set -e
+              SDK=/home/user/.buildozer/android/platform/android-sdk
+              mkdir -p "$SDK"
+              if [ ! -x "$SDK/tools/bin/sdkmanager" ]; then
+                python3 -c "import urllib.request; urllib.request.urlretrieve(\"https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip\", \"$SDK/cmdtools.zip\")"
+                unzip -q "$SDK/cmdtools.zip" -d "$SDK"
+                mkdir -p "$SDK/.reloc"
+                mv "$SDK/cmdline-tools" "$SDK/.reloc/latest"
+                mv "$SDK/.reloc" "$SDK/cmdline-tools"
+                ln -sfn "$SDK/cmdline-tools/latest" "$SDK/tools"
+              fi
+              SM="$SDK/tools/bin/sdkmanager"
+              yes | "$SM" --sdk_root="$SDK" --licenses
+              "$SM" --sdk_root="$SDK" "platform-tools" "platforms;android-33" "build-tools;36.0.0"
+            '
+
       - name: Build debug APK with buildozer
         run: |
           printf 'y\n' | docker run --rm -i \
+            -e HOME=/home/user \
             -w /home/user/hostcwd \
             -v "$PWD:/home/user/hostcwd" \
             -v "$PWD/.buildozer-cache:/home/user/.buildozer" \
