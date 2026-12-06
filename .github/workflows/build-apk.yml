@@ -1,0 +1,39 @@
+name: build-apk
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Android SDK/NDK and gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            .buildozer-cache
+            .gradle-cache
+          key: android-build-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          restore-keys: android-build-${{ runner.os }}-
+
+      - name: Build debug APK with buildozer
+        run: |
+          docker run --rm \
+            -w /src \
+            -v "$PWD:/src" \
+            -v "$PWD/.buildozer-cache:/home/user/.buildozer" \
+            -v "$PWD/.gradle-cache:/home/user/.gradle" \
+            kivy/buildozer:latest android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud_sync-debug-apk
+          path: bin/*-debug.apk
+          retention-days: 30
