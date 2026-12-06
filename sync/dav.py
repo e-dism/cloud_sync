@@ -1,4 +1,5 @@
 import base64
+import email.utils
 import posixpath
 import urllib.error
 import urllib.request
@@ -104,13 +105,20 @@ class WebDavClient:
                 continue
             etag_el = prop.find(f"{DAV_NS}getetag")
             size_el = prop.find(f"{DAV_NS}getcontentlength")
+            mtime_el = prop.find(f"{DAV_NS}getlastmodified")
             rt_el = prop.find(f"{DAV_NS}resourcetype")
             is_dir = rt_el is not None and rt_el.find(f"{DAV_NS}collection") is not None
+            mtime = 0.0
+            if mtime_el is not None and mtime_el.text:
+                try:
+                    mtime = email.utils.parsedate_to_datetime(mtime_el.text).timestamp()
+                except (TypeError, ValueError):
+                    mtime = 0.0
             items.append(RemoteItem(
                 path=rel,
                 etag=(etag_el.text or "").strip('"') if etag_el is not None and etag_el.text else "",
                 size=int(size_el.text) if size_el is not None and size_el.text and not is_dir else 0,
-                mtime=0.0,
+                mtime=mtime,
                 is_dir=is_dir,
             ))
         return items

@@ -43,8 +43,12 @@ def scan_local(root):
 class SyncEngine:
     """Two-way sync between a local folder and a remote WebDAV folder.
 
-    Conflict policy "keep_both": the remote version stays at the original
-    path, the local version is uploaded as "<path>.conflict-<timestamp>".
+    Conflict policy "newest wins": when both sides changed a file, the
+    version with the newer modification time is transferred. If the
+    timestamps are equal, both versions are kept (the remote version stays
+    at the original path, the local one as "<path>.conflict-<device>").
+    Deletions propagate in both directions. Every transferred file is
+    recorded in the state with its origin ('device' or 'remote').
     """
 
     def __init__(self, dav, state, local_root):
@@ -60,6 +64,7 @@ class SyncEngine:
         local = scan_local(self.local_root)
         prev = self.state.load()
         remote = self.dav.list_tree()
+        origins = {}
 
         local_new = [p for p, f in local.items() if p not in prev]
         local_mod = [p for p, f in local.items()
@@ -77,8 +82,19 @@ class SyncEngine:
 
         conflicts = sorted(set(local_mod) & set(remote_mod)
                            | set(local_new) & set(remote_new))
-        uploads = [p for p in local_new + local_mod if p not in conflicts and not local[p].is_dir]
-        downloads = [p for p in remote_new + remote_mod if p not in conflicts]
+        uploads = []
+        downloads = []
+        for p in conflicts:
+            li, ri = local[p], remote[p]
+            if li.mtime > ri.mtime:
+                uploads.append(p)
+            elif ri.mtime > li.mtime:
+                downloads.append(p)
+            else:
+                report.conflicts.append(p)
+        uploads += [p for p in local_new + local_mod
+                    if p not in conflicts and not local[p].is_dir]
+        downloads += [p for p in remote_new + remote_mod if p not in conflicts]
 
         for p in remote_del:
             target = self._local_path(p)
@@ -96,6 +112,7 @@ class SyncEngine:
             with open(target, "wb") as fh:
                 fh.write(self.dav.download(p))
             report.downloaded.append(p)
+            origins[p] = "remote"
 
         for p in sorted(local_new):
             if local[p].is_dir:
@@ -108,8 +125,9 @@ class SyncEngine:
             with open(self._local_path(p), "rb") as fh:
                 self.dav.upload(p, fh.read())
             report.uploaded.append(p)
+            origins[p] = "device"
 
-        for p in conflicts:
+        for p in report.conflicts:
             conflict_name = f"{p}.conflict-{int(time.time())}"
             parent = p.rsplit("/", 1)[0] if "/" in p else ""
             if parent:
@@ -122,7 +140,7 @@ class SyncEngine:
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with open(target, "wb") as fh:
                     fh.write(data)
-            report.conflicts.append(p)
+            origins[conflict_name] = "device"
 
         local_after = scan_local(self.local_root)
         remote_after = self.dav.list_tree()
@@ -136,11 +154,13 @@ class SyncEngine:
                     "mtime": li.mtime,
                     "etag": ri.etag if ri is not None else None,
                     "is_dir": li.is_dir,
+                    "origin": origins.get(p, prev.get(p, {}).get("origin", "remote")),
                 }
             else:
                 entries[p] = {
                     "size": ri.size, "mtime": 0.0,
                     "etag": ri.etag, "is_dir": ri.is_dir,
+                    "origin": origins.get(p, prev.get(p, {}).get("origin", "remote")),
                 }
         self.state.replace_all(entries)
         return report

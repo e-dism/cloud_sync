@@ -14,9 +14,15 @@ Two-way sync between a local folder and Nextcloud, written in Python for Android
   folder, the stored state and the remote listing, then:
   - uploads new/modified local files,
   - downloads new/modified remote files,
-  - propagates deletions in both directions,
-  - resolves conflicts with "keep both": the remote version stays at the
-    original path, the local version is kept as `<name>.conflict-<timestamp>`.
+  - propagates deletions in both directions (remote delete → local delete,
+    local delete → remote delete),
+  - resolves conflicts "newest wins": the version with the newer
+    modification time is transferred (only on equal timestamps both
+    versions are kept as `<name>.conflict-<timestamp>`),
+  - records for every file whether the newest version came from the
+    device or from the cloud (`origin` in the state DB).
+- `sync/manager.py` – manages multiple sync pairs (local folder ↔ remote
+  Nextcloud folder), persisted as JSON; each pair has its own state DB.
 
 ## Usage on Android
 
@@ -28,13 +34,17 @@ buildozer android debug deploy run
 ```
 
 Enter server URL, username and a Nextcloud app password
-(Settings → Security → App passwords) in the app and tap "Synchronisieren".
+(Settings → Security → App passwords). With "Sync-Paar hinzufügen" you
+browse the device storage to pick a local folder, then browse the Nextcloud
+folders to pick the matching remote folder. "Alle synchronisieren" syncs
+all pairs.
 
 ## Usage on desktop (testing)
 
 ```sh
 python3 cli.py --server https://cloud.example.com --user USER \
-    --password APP_PASSWORD --local ./local_folder
+    --password APP_PASSWORD \
+    --pair ./local_folder:remote_folder [--pair ./other:other_remote]
 ```
 
 ## Tests
