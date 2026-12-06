@@ -18,5 +18,5 @@ if [ ! -x "$SDK/tools/bin/sdkmanager" ]; then
 fi
 
 SM="$SDK/tools/bin/sdkmanager"
-yes | "$SM" --sdk_root="$SDK" --licenses
+yes | "$SM" --sdk_root="$SDK" --licenses || true
 "$SM" --sdk_root="$SDK" "platform-tools" "platforms;android-33" "build-tools;36.0.0"
