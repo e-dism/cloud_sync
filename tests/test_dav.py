@@ -34,29 +34,21 @@ PROPFIND_XML = b"""<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-class FakeResponse:
-    def __init__(self, content, status_code=207):
-        self.content = content
-        self.status_code = status_code
-
-    def raise_for_status(self):
-        pass
-
-
-class FakeSession:
-    def __init__(self):
-        self.requests = []
-
-    def request(self, method, url, **kwargs):
-        self.requests.append((method, url, kwargs))
-        return FakeResponse(PROPFIND_XML)
-
-
 class DavParsingTest(unittest.TestCase):
-    def test_list_dir_parses_response(self):
+    def make_client(self):
         client = WebDavClient("https://cloud.example.com", "alice", "secret",
                               remote_root="sync")
-        client.session = FakeSession()
+        client.calls = []
+
+        def fake_request(method, url, data=None, headers=None):
+            client.calls.append((method, url, data, headers))
+            return 207, PROPFIND_XML
+
+        client._request = fake_request
+        return client
+
+    def test_list_dir_parses_response(self):
+        client = self.make_client()
         items = client.list_dir("")
         by_path = {i.path: i for i in items}
         self.assertIn("notes.txt", by_path)
@@ -65,9 +57,9 @@ class DavParsingTest(unittest.TestCase):
         self.assertFalse(by_path["notes.txt"].is_dir)
         self.assertIn("sub dir", by_path)
         self.assertTrue(by_path["sub dir"].is_dir)
-        method, url, kwargs = client.session.requests[0]
+        method, url, data, headers = client.calls[0]
         self.assertEqual(method, "PROPFIND")
-        self.assertEqual(kwargs["headers"]["Depth"], "1")
+        self.assertEqual(headers["Depth"], "1")
         self.assertTrue(url.endswith("/remote.php/dav/files/alice/sync"))
 
     def test_url_quoting(self):
@@ -76,6 +68,13 @@ class DavParsingTest(unittest.TestCase):
             client._url("sub dir/omens.txt"),
             "https://cloud.example.com/remote.php/dav/files/alice/sub%20dir/omens.txt",
         )
+
+    def test_basic_auth_header(self):
+        client = WebDavClient("https://c.example.com", "alice", "pw")
+        self.assertTrue(client.auth_header.startswith("Basic "))
+        import base64
+        decoded = base64.b64decode(client.auth_header.split(" ", 1)[1]).decode()
+        self.assertEqual(decoded, "alice:pw")
 
 
 if __name__ == "__main__":

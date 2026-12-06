@@ -6,7 +6,8 @@ Two-way sync between a local folder and Nextcloud, written in Python for Android
 
 - `sync/dav.py` – minimal WebDAV client for the Nextcloud endpoint
   `/remote.php/dav/files/<user>/` (PROPFIND / GET / PUT / DELETE / MKCOL),
-  authenticated with a Nextcloud **app password**.
+  authenticated with a Nextcloud **app password**. Uses only the Python
+  standard library (`urllib`), so no extra pip packages are needed on Android.
 - `sync/state.py` – SQLite database tracking the last synced state
   (size, mtime, etag) of every path.
 - `sync/engine.py` – the two-way sync engine. Each run compares the local
@@ -32,7 +33,6 @@ Enter server URL, username and a Nextcloud app password
 ## Usage on desktop (testing)
 
 ```sh
-pip install requests
 python3 cli.py --server https://cloud.example.com --user USER \
     --password APP_PASSWORD --local ./local_folder
 ```

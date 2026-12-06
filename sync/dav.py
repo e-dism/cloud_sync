@@ -1,9 +1,10 @@
+import base64
 import posixpath
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from urllib.parse import quote, unquote
-
-import requests
 
 DAV_NS = "{DAV:}"
 
@@ -28,20 +29,44 @@ class RemoteItem:
     is_dir: bool
 
 
+class WebDavError(Exception):
+    def __init__(self, method, url, status, body=b""):
+        super().__init__(f"{method} {url} -> HTTP {status}")
+        self.method = method
+        self.url = url
+        self.status = status
+        self.body = body
+
+
 class WebDavClient:
-    """Minimal WebDAV client for the Nextcloud files endpoint."""
+    """Minimal WebDAV client for the Nextcloud files endpoint (stdlib only)."""
 
     def __init__(self, server_url, username, password, remote_root="", timeout=30):
         self.username = username
-        self.session = requests.Session()
-        self.session.auth = (username, password)
         self.timeout = timeout
+        token = base64.b64encode(f"{username}:{password}".encode()).decode()
+        self.auth_header = f"Basic {token}"
         base = server_url.rstrip("/")
         self.url_base = f"{base}/remote.php/dav/files/{quote(username)}"
         self.remote_root = remote_root.strip("/")
         self.href_prefix = f"/remote.php/dav/files/{quote(username)}/"
         if self.remote_root:
             self.href_prefix += self.remote_root + "/"
+
+    def _request(self, method, url, data=None, headers=None):
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Authorization", self.auth_header)
+        for key, value in (headers or {}).items():
+            req.add_header(key, value)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read()
+
+    def _check(self, method, url, status, body, expected):
+        if status not in expected:
+            raise WebDavError(method, url, status, body)
 
     def _url(self, path):
         path = path.strip("/")
@@ -59,15 +84,14 @@ class WebDavClient:
         raise ValueError(f"Unexpected href in PROPFIND response: {href}")
 
     def list_dir(self, path=""):
-        resp = self.session.request(
-            "PROPFIND", self._url(path),
-            data=PROPFIND_BODY.encode("utf-8"),
+        url = self._url(path)
+        status, body = self._request(
+            "PROPFIND", url, data=PROPFIND_BODY.encode("utf-8"),
             headers={"Depth": "1", "Content-Type": "application/xml; charset=utf-8"},
-            timeout=self.timeout,
         )
-        resp.raise_for_status()
+        self._check("PROPFIND", url, status, body, (207,))
         items = []
-        root = ET.fromstring(resp.content)
+        root = ET.fromstring(body)
         for response in root.findall(f"{DAV_NS}response"):
             href_el = response.find(f"{DAV_NS}href")
             if href_el is None or not href_el.text:
@@ -80,7 +104,6 @@ class WebDavClient:
                 continue
             etag_el = prop.find(f"{DAV_NS}getetag")
             size_el = prop.find(f"{DAV_NS}getcontentlength")
-            mtime_el = prop.find(f"{DAV_NS}getlastmodified")
             rt_el = prop.find(f"{DAV_NS}resourcetype")
             is_dir = rt_el is not None and rt_el.find(f"{DAV_NS}collection") is not None
             items.append(RemoteItem(
@@ -105,24 +128,26 @@ class WebDavClient:
         return result
 
     def download(self, path):
-        resp = self.session.get(self._url(path), timeout=self.timeout)
-        resp.raise_for_status()
-        return resp.content
+        url = self._url(path)
+        status, body = self._request("GET", url)
+        self._check("GET", url, status, body, (200,))
+        return body
 
     def upload(self, path, data):
-        resp = self.session.put(self._url(path), data=data, timeout=self.timeout)
-        resp.raise_for_status()
+        url = self._url(path)
+        status, body = self._request("PUT", url, data=data)
+        self._check("PUT", url, status, body, (200, 201, 204))
 
     def delete(self, path):
-        resp = self.session.delete(self._url(path), timeout=self.timeout)
-        if resp.status_code not in (200, 204, 404):
-            resp.raise_for_status()
+        url = self._url(path)
+        status, body = self._request("DELETE", url)
+        self._check("DELETE", url, status, body, (200, 204, 404))
 
     def makedirs(self, path):
         segments = [s for s in path.strip("/").split("/") if s]
         current = ""
         for seg in segments:
             current = posixpath.join(current, seg) if current else seg
-            resp = self.session.request("MKCOL", self._url(current), timeout=self.timeout)
-            if resp.status_code not in (201, 405, 301):
-                resp.raise_for_status()
+            url = self._url(current)
+            status, body = self._request("MKCOL", url)
+            self._check("MKCOL", url, status, body, (201, 405, 301))
