@@ -1,2 +1,44 @@
 # cloud_sync
-Two way cloud sync for Android and Nextcloud
+
+Two-way sync between a local folder and Nextcloud, written in Python for Android (Kivy).
+
+## How it works
+
+- `sync/dav.py` – minimal WebDAV client for the Nextcloud endpoint
+  `/remote.php/dav/files/<user>/` (PROPFIND / GET / PUT / DELETE / MKCOL),
+  authenticated with a Nextcloud **app password**.
+- `sync/state.py` – SQLite database tracking the last synced state
+  (size, mtime, etag) of every path.
+- `sync/engine.py` – the two-way sync engine. Each run compares the local
+  folder, the stored state and the remote listing, then:
+  - uploads new/modified local files,
+  - downloads new/modified remote files,
+  - propagates deletions in both directions,
+  - resolves conflicts with "keep both": the remote version stays at the
+    original path, the local version is kept as `<name>.conflict-<timestamp>`.
+
+## Usage on Android
+
+Build with [buildozer](https://buildozer.readthedocs.io/):
+
+```sh
+pip install -r requirements.txt buildozer
+buildozer android debug deploy run
+```
+
+Enter server URL, username and a Nextcloud app password
+(Settings → Security → App passwords) in the app and tap "Synchronisieren".
+
+## Usage on desktop (testing)
+
+```sh
+pip install requests
+python3 cli.py --server https://cloud.example.com --user USER \
+    --password APP_PASSWORD --local ./local_folder
+```
+
+## Tests
+
+```sh
+python3 -m unittest discover -s tests
+```
